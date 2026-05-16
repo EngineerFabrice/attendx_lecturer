@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { GraduationCap, Eye, EyeOff, BookOpen } from 'lucide-react'
 
@@ -73,6 +73,11 @@ export default function Login() {
               {loading ? 'Signing in…' : 'Sign In'}
             </button>
           </form>
+          <div className="mt-4 text-center">
+            <Link to="/forgot-password" className="text-emerald-300/70 text-sm hover:text-emerald-200">
+              Forgot password?
+            </Link>
+          </div>
         </div>
         <p className="text-center text-emerald-400/60 text-xs mt-6">© 2025 AttendX · University of Rwanda</p>
       </div>
