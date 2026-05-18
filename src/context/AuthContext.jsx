@@ -17,6 +17,7 @@ export function AuthProvider({ children }) {
     const res = await api.post('/auth/login', { email, password, role: 'lecturer' })
     const { user: u, tokens } = res.data.data
     localStorage.setItem('attendx_token', tokens.accessToken)
+    localStorage.setItem('attendx_refresh_token', tokens.refreshToken)
     localStorage.setItem('attendx_user', JSON.stringify(u))
     setUser(u)
     return u
@@ -24,6 +25,7 @@ export function AuthProvider({ children }) {
 
   function logout() {
     localStorage.removeItem('attendx_token')
+    localStorage.removeItem('attendx_refresh_token')
     localStorage.removeItem('attendx_user')
     setUser(null)
   }

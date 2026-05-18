@@ -50,25 +50,37 @@ export default function Sessions() {
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  const [error, setError] = useState(null)
   const navigate = useNavigate()
 
   useEffect(() => {
-    api.get('/lecturer/sessions').then(r => { setSessions(r.data.data); setLoading(false) })
+    api.get('/lecturer/sessions')
+      .then(r => { setSessions(r.data.data); setLoading(false) })
+      .catch(err => { setError(err.response?.data?.error || 'Request failed'); setLoading(false) })
   }, [])
 
   async function handleStart(form) {
     setStarting(true)
-    const r = await api.post('/lecturer/sessions/start', form)
-    setSessions(s => [r.data.data, ...s])
-    setShowModal(false)
-    setStarting(false)
-    navigate(`/sessions/${r.data.data.id}/live`)
+    try {
+      const r = await api.post('/lecturer/sessions/start', form)
+      setSessions(s => [r.data.data, ...s])
+      setShowModal(false)
+      navigate(`/sessions/${r.data.data.id}/live`)
+    } catch (err) {
+      setError(err.response?.data?.error || 'Request failed')
+    } finally {
+      setStarting(false)
+    }
   }
 
   async function handleClose(id) {
     if (!confirm('Close this session? Students will no longer be able to check in.')) return
-    await api.post(`/lecturer/sessions/${id}/close`)
-    setSessions(s => s.map(sess => sess.id === id ? { ...sess, status: 'closed' } : sess))
+    try {
+      await api.post(`/lecturer/sessions/${id}/close`)
+      setSessions(s => s.map(sess => sess.id === id ? { ...sess, status: 'closed' } : sess))
+    } catch (err) {
+      setError(err.response?.data?.error || 'Request failed')
+    }
   }
 
   if (loading) return <div className="flex justify-center py-20 text-slate-400">Loading…</div>
@@ -77,6 +89,12 @@ export default function Sessions() {
 
   return (
     <div className="space-y-5">
+      {error && (
+        <div className="flex items-center justify-between bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl">
+          <span className="text-sm">{error}</span>
+          <button onClick={() => setError(null)} className="ml-4 text-red-500 hover:text-red-700 font-bold text-lg leading-none">&times;</button>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-800">Sessions</h2>

@@ -1,42 +1,63 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Users, MapPin, Clock, XCircle, Wifi } from 'lucide-react'
+import { io } from 'socket.io-client'
 import api from '../services/api'
-
-const MOCK_NEW_CHECKINS = [
-  { id: 'r5', student: { fullName: 'Jean HAKIZIMANA', regNumber: '223008052' }, status: 'present', checkedInAt: null, distanceM: 14 },
-  { id: 'r6', student: { fullName: 'Alice UMURERWA', regNumber: '223008053' }, status: 'present', checkedInAt: null, distanceM: 22 },
-]
 
 export default function LiveMonitor() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [records, setRecords] = useState([])
-  const [totalStudents, setTotalStudents] = useState(45)
+  const [totalStudents, setTotalStudents] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const [loading, setLoading] = useState(true)
-  const intervalRef = useRef(null)
-  const mockIdx = useRef(0)
+  const [socketConnected, setSocketConnected] = useState(false)
+  const [sessionClosed, setSessionClosed] = useState(false)
+  const socketRef = useRef(null)
 
   useEffect(() => {
+    // Load initial attendance data via HTTP
     api.get(`/lecturer/sessions/${id}/attendance`).then(r => {
-      setRecords(r.data.data)
+      const sessionData = r.data.data
+      setRecords(Array.isArray(sessionData) ? sessionData : sessionData.records || [])
+      if (sessionData.totalStudents) setTotalStudents(sessionData.totalStudents)
       setLoading(false)
+    }).catch(() => setLoading(false))
+
+    // Connect Socket.IO for real-time updates
+    const socketUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace('/api', '')
+    const socket = io(socketUrl, {
+      auth: { token: localStorage.getItem('attendx_token') },
+    })
+    socketRef.current = socket
+
+    socket.on('connect', () => setSocketConnected(true))
+    socket.on('disconnect', () => setSocketConnected(false))
+
+    // Join the session room to receive targeted events
+    socket.emit('join_session', { sessionId: id })
+
+    // Real-time check-in: prepend new record to the list
+    socket.on('attendance_update', (record) => {
+      setRecords(prev => {
+        // Avoid duplicate records by id
+        if (prev.some(r => r.id === record.id)) return prev
+        return [record, ...prev]
+      })
     })
 
-    // Simulate real-time check-ins every 8 seconds
-    intervalRef.current = setInterval(() => {
-      if (mockIdx.current < MOCK_NEW_CHECKINS.length) {
-        const next = { ...MOCK_NEW_CHECKINS[mockIdx.current], checkedInAt: new Date().toISOString() }
-        setRecords(prev => [next, ...prev])
-        mockIdx.current++
-      }
-    }, 8000)
+    // Session was closed externally
+    socket.on('session_closed', () => {
+      setSessionClosed(true)
+    })
 
     // Elapsed timer
     const timer = setInterval(() => setElapsed(e => e + 1), 1000)
 
-    return () => { clearInterval(intervalRef.current); clearInterval(timer) }
+    return () => {
+      socket.disconnect()
+      clearInterval(timer)
+    }
   }, [id])
 
   async function handleClose() {
@@ -58,18 +79,34 @@ export default function LiveMonitor() {
 
   return (
     <div className="space-y-5">
+      {/* Session closed banner */}
+      {sessionClosed && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl text-sm font-medium">
+          This session has been closed. Students can no longer check in.
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse" />
+            <div className={`w-2.5 h-2.5 rounded-full ${socketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
             <h2 className="text-xl font-bold text-slate-800">Live Monitor</h2>
+            {socketConnected && (
+              <span className="flex items-center gap-1 text-xs text-emerald-600 font-medium bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" /> Connected
+              </span>
+            )}
           </div>
-          <p className="text-slate-500 text-sm mt-1">Session is active — students can check in now</p>
+          <p className="text-slate-500 text-sm mt-1">
+            {sessionClosed ? 'Session ended' : 'Session is active — students can check in now'}
+          </p>
         </div>
-        <button onClick={handleClose} className="btn-danger flex items-center gap-2">
-          <XCircle size={16} /> End Session
-        </button>
+        {!sessionClosed && (
+          <button onClick={handleClose} className="btn-danger flex items-center gap-2">
+            <XCircle size={16} /> End Session
+          </button>
+        )}
       </div>
 
       {/* Stats */}
@@ -119,9 +156,9 @@ export default function LiveMonitor() {
       <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h3 className="font-semibold text-slate-800">Check-ins ({presentCount})</h3>
-          <div className="flex items-center gap-1.5 text-emerald-600 text-sm">
-            <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-            Live updates
+          <div className={`flex items-center gap-1.5 text-sm ${socketConnected ? 'text-emerald-600' : 'text-slate-400'}`}>
+            <div className={`w-2 h-2 rounded-full ${socketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
+            {socketConnected ? 'Live updates' : 'Reconnecting…'}
           </div>
         </div>
         <div className="max-h-96 overflow-y-auto">

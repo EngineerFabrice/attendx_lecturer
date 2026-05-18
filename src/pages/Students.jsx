@@ -34,17 +34,25 @@ export default function Students() {
   const [showModal, setShowModal] = useState(false)
   const [search, setSearch] = useState('')
   const [showAtRisk, setShowAtRisk] = useState(false)
+  const [error, setError] = useState(null)
 
   useEffect(() => {
-    api.get('/lecturer/students').then(r => { setStudents(r.data.data); setLoading(false) })
+    api.get('/lecturer/students')
+      .then(r => { setStudents(r.data.data); setLoading(false) })
+      .catch(err => { setError(err.response?.data?.error || 'Request failed'); setLoading(false) })
   }, [])
 
   async function handleAdd(form) {
     setSaving(true)
-    const r = await api.post('/lecturer/students', form)
-    setStudents(s => [...s, r.data.data])
-    setShowModal(false)
-    setSaving(false)
+    try {
+      const r = await api.post('/lecturer/students', form)
+      setStudents(s => [...s, r.data.data])
+      setShowModal(false)
+    } catch (err) {
+      setError(err.response?.data?.error || 'Request failed')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const filtered = students.filter(s => {
@@ -59,6 +67,12 @@ export default function Students() {
 
   return (
     <div className="space-y-5">
+      {error && (
+        <div className="flex items-center justify-between bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl">
+          <span className="text-sm">{error}</span>
+          <button onClick={() => setError(null)} className="ml-4 text-red-500 hover:text-red-700 font-bold text-lg leading-none">&times;</button>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-800">Students</h2>

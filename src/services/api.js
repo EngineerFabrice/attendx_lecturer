@@ -15,15 +15,53 @@ api.interceptors.request.use(cfg => {
   return cfg
 })
 
+// ── Token refresh logic ───────────────────────────────────────────────────────
+let isRefreshing = false
+
+function clearAuthAndRedirect() {
+  localStorage.removeItem('attendx_token')
+  localStorage.removeItem('attendx_refresh_token')
+  localStorage.removeItem('attendx_user')
+  window.location.href = '/login'
+}
+
 // ── Global response handling ──────────────────────────────────────────────────
 api.interceptors.response.use(
   res => res,
-  err => {
-    if (err.response?.status === 401) {
-      localStorage.removeItem('attendx_token')
-      localStorage.removeItem('attendx_user')
-      window.location.href = '/login'
+  async err => {
+    const originalRequest = err.config
+
+    if (err.response?.status === 401 && !originalRequest._retry) {
+      // Prevent infinite retry loops
+      if (isRefreshing) {
+        clearAuthAndRedirect()
+        return Promise.reject(err)
+      }
+
+      originalRequest._retry = true
+      isRefreshing = true
+
+      const refreshToken = localStorage.getItem('attendx_refresh_token')
+      if (!refreshToken) {
+        isRefreshing = false
+        clearAuthAndRedirect()
+        return Promise.reject(err)
+      }
+
+      try {
+        const res = await axios.post(`${BASE_URL}/auth/refresh`, { refreshToken })
+        const newToken = res.data.data?.tokens?.accessToken || res.data.data?.accessToken
+        localStorage.setItem('attendx_token', newToken)
+        originalRequest.headers.Authorization = `Bearer ${newToken}`
+        isRefreshing = false
+        return api(originalRequest)
+      } catch {
+        isRefreshing = false
+        clearAuthAndRedirect()
+        return Promise.reject(err)
+      }
     }
+
     return Promise.reject(err)
   }
 )
